@@ -1,0 +1,123 @@
+#!/usr/bin/env python3
+import rclpy
+from rclpy.node import Node
+from nimble_interfaces.msg import Measurements, TherapyRequirements
+from frame_data.msg import FrameData
+from pynq import Overlay
+
+# Definir offsets de los registros en la FPGA en DECIMAL
+OFFSET_REG0 = 0x00  # Hip Separation (sep_pie)
+OFFSET_REG1 = 0x04  # Foot Spacing (sep_pisada)
+OFFSET_REG2 = 0x08  # Advance (avance)
+OFFSET_REG3 = 0x0C  # Reference point (punto inicial de referencia). Corresponde al byte 4 => 12 decimal = 0x0C
+
+class Gaming(Node):
+    def __init__(self, ros_ip):
+        super().__init__('gaming')
+        self.ros_ip = ros_ip  # Bloque IP de la FPGA
+
+        # Crear suscriptores para los nuevos topicos
+        self.create_subscription(Measurements, '/measurements', self.log_measurements, 200)
+        self.create_subscription(TherapyRequirements, '/step_target', self.log_therapy, 200)
+        self.create_subscription(FrameData, '/frame_data', self.log_frame_state, 200)
+
+        # Inicializar valores almacenados
+        self.data = {
+            'sep_pisada': None,  # step_length (TherapyRequirements)
+            'sep_pie': None,     # width_pelvis (Measurements)
+            'avance': None,       # position (FrameState)
+            'referencia': None   #punto de referencia
+        }
+        self.avance_ant = None
+
+        self.data['referencia'] = 75.0
+        
+    def convert_to_pixels(self, sep_pisada, sep_pie, avance, referencia):
+        """Convierte los valores a pixeles y aplica limites."""       
+        sep_pisada_pixels = (sep_pisada-0.15) * 640 / (2*1.485) if sep_pisada is not None else 0   #LE RESTO 15CM PORQUE ES EL MINIMO DE PISADA QUE NOS MANDAN ELLOS
+        if sep_pisada_pixels > 215:              #LIMITE DE 50CM
+            sep_pisada_pixels = 215
+        if sep_pisada_pixels < 0:
+            sep_pisada_pixels = 0
+
+        sep_pie_pixels = (sep_pie -0.12) * 480 / 0.80 if sep_pie is not None else 0
+        if sep_pie_pixels > 352:
+            sep_pie_pixels = 352
+        if sep_pie_pixels < 0:
+            sep_pie_pixels = 0 
+            
+        avance_pixels = avance * 640 / 1485 if avance is not None else 0
+
+        referencia_pixels = referencia * 640 / 1485 if referencia is not None else 0
+        if referencia_pixels > 640: 
+            referencia_pixels = 640
+        if referencia_pixels < 0: 
+            referencia_pixels = 0
+
+        return int(sep_pisada_pixels), int(sep_pie_pixels), int(avance_pixels), int(referencia_pixels) 
+
+    def write_to_fpga(self):
+        if None not in self.data.values():  # Solo escribe si todos los valores estan disponibles
+            # Convertir los valores a pixeles antes de escribirlos
+            sep_pisada_pixels, sep_pie_pixels, avance_pixels, referencia_pixels = self.convert_to_pixels(
+                self.data['sep_pisada'], self.data['sep_pie'], self.data['avance'], self.data['referencia'])
+
+            # Escribir en los registros de la FPGA
+            self.ros_ip.write(OFFSET_REG0, sep_pie_pixels)
+            self.ros_ip.write(OFFSET_REG1, sep_pisada_pixels)
+            self.ros_ip.write(OFFSET_REG2, avance_pixels)
+            self.ros_ip.write(OFFSET_REG3, referencia_pixels)
+
+            self.get_logger().info(f"Datos escritos en FPGA: {sep_pie_pixels}, {sep_pisada_pixels}, {avance_pixels}, {referencia_pixels}")
+
+    def log_measurements(self, msg: Measurements):
+        """Procesar datos de Measurements (separacion de cadera)."""
+        #self.get_logger().info(f"width_pelvis recibido: {msg.width_pelvis}")  
+        self.data['sep_pie'] = msg.width_pelvis
+        self.write_to_fpga()
+
+    def log_therapy(self, msg: TherapyRequirements):
+        """Procesar datos de TherapyRequirements (separacion entre pisadas)."""
+        #self.get_logger().info(f"step_length recibido: {msg.step_length}")  
+        self.data['sep_pisada'] = msg.step_length
+        self.write_to_fpga()
+
+    def log_frame_state(self, msg: FrameData):
+        """Procesar datos de FrameState (avance en metros, calcular diferencia con valor anterior)."""
+        avance_act = msg.frame_position  # valor actual recibido
+        
+        if avance_act == 0:
+            self.data['avance'] = 0.0        
+        elif self.avance_ant is not None:
+            resta_avance = avance_act - self.avance_ant
+            self.data['avance'] = resta_avance
+        else:
+            self.data['avance'] = 0.0  # Si es la primera vez, no hay delta
+    
+        self.avance_ant = avance_act  # Guardar como valor anterior
+        self.write_to_fpga()
+
+def main(args=None):
+    rclpy.init(args=args)
+
+    # Cargar el overlay en la FPGA
+    overlay = Overlay('/home/ubuntu/nimble_overlays/gaming/Pisada_ROS_VGA.bit')
+    ros_ip = overlay.ros2iface_0  # Obtener la instancia del bloque IP
+
+    # Pasar `ros_ip` a la clase Gaming
+    node = Gaming(ros_ip)
+
+    try:
+        rclpy.spin(node)  # Mantener el nodo activo
+    except KeyboardInterrupt:
+        pass
+    finally:
+        node.destroy_node()
+        rclpy.shutdown()
+
+if __name__ == '__main__':
+    main()
+
+
+if __name__ == '__main__':
+    main()

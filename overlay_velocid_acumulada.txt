@@ -1,0 +1,97 @@
+#!/usr/bin/env python3
+import rclpy
+from rclpy.node import Node
+from nimble_interfaces.msg import Measurements, TherapyRequirements
+from frame_data.msg import FrameData
+from pynq import Overlay
+from collections import deque
+
+# Definir offsets de los registros en la FPGA
+OFFSET_REG0 = 0x00  # Hip Separation (sep_pie)
+OFFSET_REG1 = 0x04  # Foot Spacing (sep_pisada)
+OFFSET_REG2 = 0x08  # Advance (avance)
+
+class Gaming(Node):
+    def __init__(self, ros_ip):
+        super().__init__('gaming')
+        self.ros_ip = ros_ip  # Bloque IP de la FPGA
+
+        # Crear suscriptores
+        self.create_subscription(Measurements, '/measurements', self.log_measurements, 200)
+        self.create_subscription(TherapyRequirements, '/step_target', self.log_therapy, 200)
+        self.create_subscription(FrameData, '/frame_data', self.log_frame_state, 200)
+
+        # Inicializar valores
+        self.data = {
+            'sep_pisada': 40,  # step_length (TherapyRequirements)
+            'sep_pie': 20,     # width_pelvis (Measurements)
+            'avance': 0        # acumulado cada 100ms
+        }
+
+        # Acumulador de avance
+        self.avance_sum = 0.0
+
+        # Timer de 100ms para procesar avance acumulado
+        self.create_timer(0.1, self.process_accumulated_avance)
+
+    def convert_to_pixels(self, sep_pisada, sep_pie, avance):
+        """Convierte los valores a pixeles y aplica limites."""       
+        sep_pisada_pixels = sep_pisada * 640 / 1.485 if sep_pisada is not None else 0
+        sep_pisada_pixels = min(sep_pisada_pixels, 352)
+
+        sep_pie_pixels = (sep_pie - 0.1) / 2 * 480 / 0.80 if sep_pie is not None else 0
+        sep_pie_pixels = min(sep_pie_pixels, 25)  # Forzado a 25 según comentario
+
+        # Avance: suma durante 100ms ya acumulada
+        avance_pixels = avance * 640 * 0.0068 / 1485 if avance is not None else 0
+
+        return int(sep_pisada_pixels), int(sep_pie_pixels), int(avance_pixels)
+
+    def write_to_fpga(self):
+        if None not in self.data.values():
+            sep_pisada_pixels, sep_pie_pixels, avance_pixels = self.convert_to_pixels(
+                self.data['sep_pisada'], self.data['sep_pie'], self.data['avance'])
+
+            self.ros_ip.write(OFFSET_REG0, sep_pie_pixels)
+            self.ros_ip.write(OFFSET_REG1, sep_pisada_pixels)
+            self.ros_ip.write(OFFSET_REG2, avance_pixels)
+
+            self.get_logger().info(f"FPGA <- sep_pie: {sep_pie_pixels}, sep_pisada: {sep_pisada_pixels}, avance(acum): {avance_pixels}")
+
+    def log_measurements(self, msg: Measurements):
+        self.data['sep_pie'] = msg.width_pelvis
+        self.write_to_fpga()
+
+    def log_therapy(self, msg: TherapyRequirements):
+        self.data['sep_pisada'] = msg.step_length
+        self.write_to_fpga()
+
+    def log_frame_state(self, msg: FrameData):
+        """Suma el avance recibido al acumulador de 100ms."""
+        self.avance_sum += msg.frame_speed
+
+    def process_accumulated_avance(self):
+        """Cada 100ms: guarda suma acumulada, convierte a px y escribe en FPGA."""
+        self.data['avance'] = self.avance_sum
+        self.avance_sum = 0.0  # Reset acumulador
+        self.write_to_fpga()
+
+def main(args=None):
+    rclpy.init(args=args)
+
+    overlay = Overlay('/home/ubuntu/nimble_overlays/gaming/Pisada_ROS_VGA.bit')
+    ros_ip = overlay.ros2iface_0
+
+    node = Gaming(ros_ip)
+
+    try:
+        rclpy.spin(node)
+    except KeyboardInterrupt:
+        pass
+    finally:
+        node.destroy_node()
+        rclpy.shutdown()
+
+if __name__ == '__main__':
+    main()
+

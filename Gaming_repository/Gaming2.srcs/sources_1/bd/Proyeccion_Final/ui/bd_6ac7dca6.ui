@@ -1,0 +1,40 @@
+{
+   "ActiveEmotionalView":"Default View",
+   "Default View_ScaleFactor":"0.883613",
+   "Default View_TopLeft":"270,-53",
+   "ExpandedHierarchyInLayout":"",
+   "guistr":"# # String gsaved with Nlview 7.0r6  2020-01-29 bk=1.5227 VDI=41 GEI=36 GUI=JA:10.0 non-TLS
+#  -string -flagsOSRD
+preplace port port-id_sel_color -pg 1 -lvl 0 -x -10 -y 490 -defaultsOSRD
+preplace port port-id_hsync_out_0 -pg 1 -lvl 5 -x 1740 -y 410 -defaultsOSRD
+preplace port port-id_vsync_out_0 -pg 1 -lvl 5 -x 1740 -y 440 -defaultsOSRD
+preplace portBus vga_color_0 -pg 1 -lvl 5 -x 1740 -y 470 -defaultsOSRD
+preplace inst zynq_ultra_ps_e_0 -pg 1 -lvl 1 -x 310 -y 120 -defaultsOSRD
+preplace inst rst_ps8_0_99M -pg 1 -lvl 2 -x 800 -y 390 -defaultsOSRD
+preplace inst ps8_0_axi_periph -pg 1 -lvl 2 -x 800 -y 160 -defaultsOSRD
+preplace inst util_vector_logic_0 -pg 1 -lvl 3 -x 1150 -y 60 -defaultsOSRD
+preplace inst ros2interface_0 -pg 1 -lvl 3 -x 1150 -y 230 -defaultsOSRD
+preplace inst Gaming_0 -pg 1 -lvl 4 -x 1540 -y 440 -defaultsOSRD
+preplace netloc Gaming_0_hsync_out 1 4 1 1700J 410n
+preplace netloc Gaming_0_vga_color 1 4 1 1700J 460n
+preplace netloc Gaming_0_vsync_out 1 4 1 NJ 440
+preplace netloc ros2interface_0_foot_spacing 1 3 1 1320 220n
+preplace netloc ros2interface_0_hip_separation 1 3 1 1330 200n
+preplace netloc ros2interface_0_move_forward 1 3 1 1310 240n
+preplace netloc ros2interface_0_reference_point 1 3 1 1300 260n
+preplace netloc rst_ps8_0_99M_peripheral_aresetn 1 1 2 630 30 990
+preplace netloc sel_color_0_1 1 0 4 10J 500 NJ 500 NJ 500 NJ
+preplace netloc util_vector_logic_0_Res 1 3 1 1350 60n
+preplace netloc zynq_ultra_ps_e_0_pl_clk0 1 0 4 10 210 620 40 980 140 1340J
+preplace netloc zynq_ultra_ps_e_0_pl_resetn0 1 1 1 610 120n
+preplace netloc ps8_0_axi_periph_M00_AXI 1 2 1 970 160n
+preplace netloc zynq_ultra_ps_e_0_M_AXI_HPM0_FPD 1 1 1 N 100
+levelinfo -pg 1 -10 310 800 1150 1540 1740
+pagesize -pg 1 -db -bbox -sgen -120 -160 1910 650
+"
+}
+{
+   "da_axi4_cnt":"4",
+   "da_clkrst_cnt":"1",
+   "da_zynq_ultra_ps_e_cnt":"1"
+}
